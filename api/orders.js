@@ -1,4 +1,4 @@
-const { cmd, admin, settings } = require("../lib/redis");
+const { cmd, admin, settings, touchCustomer, untouchCustomer } = require("../lib/redis");
 const t = (s, n) => String(s == null ? "" : s).replace(/\s+/g, " ").trim().slice(0, n);
 
 module.exports = async (req, res) => {
@@ -16,6 +16,7 @@ module.exports = async (req, res) => {
       const id = "LH-" + String(await cmd("INCR", "lh:seq")).padStart(4, "0");
       const o = { id, ts: Date.now(), status: "Baru", lunas: false, nama, wa, svc, harga: svc === "khusus" ? s.khu : s.reg, jemput, alamat: jemput ? alamat : "", biayaJemput: jemput ? s.jem : 0, cat: t(b.cat, 300) };
       if (isAdmin) o.kg = kg; else o.est = kg; // pelanggan hanya memberi estimasi
+      o.ke = await touchCustomer(o); // laundry ke berapa untuk pelanggan ini
       await cmd("HSET", "lh:orders", id, JSON.stringify(o));
       return res.status(201).json({ id });
     }
@@ -36,7 +37,10 @@ module.exports = async (req, res) => {
       return res.json({ ok: true });
     }
     if (req.method === "DELETE") {
-      await cmd("HDEL", "lh:orders", String(req.query.id || ""));
+      const id = String(req.query.id || "");
+      const raw = await cmd("HGET", "lh:orders", id);
+      if (raw) await untouchCustomer(JSON.parse(raw));
+      await cmd("HDEL", "lh:orders", id);
       return res.json({ ok: true });
     }
     res.status(405).end();

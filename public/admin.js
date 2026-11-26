@@ -1,5 +1,5 @@
 /* ========== ADMIN ========== */
-let S={orders:[],set:{...D}},pw=sessionStorage.getItem("lhpw")||"",tab="list",filt="aktif",editId=null,arm=null;
+let S={orders:[],cust:[],set:{...D}},pre=null,pw=sessionStorage.getItem("lhpw")||"",tab="list",filt="aktif",editId=null,arm=null;
 async function api(path,method="GET",body){
  const r=await fetch(path,{method,headers:{"Content-Type":"application/json",Authorization:"Bearer "+pw},body:body?JSON.stringify(body):undefined});
  if(r.status===401){const had=pw;pw="";sessionStorage.removeItem("lhpw");login(had?"Password salah.":"");throw new Error("401")}
@@ -10,7 +10,7 @@ async function api(path,method="GET",body){
 /* ----- Data, realtime (polling), dan suara notifikasi ----- */
 let seen=new Set(),busy=0;
 const put=async o=>{busy++;try{await api("/api/orders","PUT",o)}catch(e){toast("Gagal menyimpan perubahan.")}finally{busy--}};
-async function load(){const a=await api("/api/orders");const b=await api("/api/settings");S.orders=a.orders;a.orders.forEach(o=>seen.add(o.id));S.set={...D,...b}}
+async function load(){const a=await api("/api/orders");const b=await api("/api/settings");const c=await api("/api/customers");S.orders=a.orders;S.cust=c.customers;a.orders.forEach(o=>seen.add(o.id));S.set={...D,...b}}
 const POLL_MS=10000; // jeda cek pesanan baru (ms)
 let suara=localStorage.getItem("lhsuara")!=="0",actx=null;
 function unlock(){try{actx=actx||new(window.AudioContext||window.webkitAudioContext)();if(actx.state==="suspended")actx.resume()}catch(e){}}
@@ -33,7 +33,8 @@ async function poll(){
   const a=await api("/api/orders");
   const fresh=a.orders.filter(o=>!seen.has(o.id));
   a.orders.forEach(o=>seen.add(o.id));
-  if(sig(a.orders)!==sig(S.orders)){S.orders=a.orders;if(tab==="list"||tab==="pick")viewAdmin();else judul()}
+  if(fresh.length){try{S.cust=(await api("/api/customers")).customers}catch(e){}}
+  if(sig(a.orders)!==sig(S.orders)){S.orders=a.orders;if(tab==="list"||tab==="pick"||(tab==="cust"&&fresh.length))viewAdmin();else judul()}
   if(fresh.length){bunyi();judul();toast(fresh.length===1?"Pesanan baru: "+fresh[0].nama+" ("+fresh[0].id+")":fresh.length+" pesanan baru masuk")}
  }catch(e){}
 }
@@ -122,7 +123,7 @@ function cetak(o){
 /* ----- Tampilan ----- */
 function card(o){
  const has=o.kg>0,to=num(o.wa),n=nextSt(o),fin=["Selesai","Diantar","Diambil"].includes(o.status);
- return `<article class="card"><div class="r"><b>${esc(o.id)}</b><span class="badge">${o.status}</span>${o.svc==="khusus"?'<span class="badge pk">Khusus</span>':""}${o.jemput?'<span class="badge">Jemput</span>':""}${o.lunas?'<span class="badge ok">Lunas</span>':""}</div>
+ return `<article class="card"><div class="r"><b>${esc(o.id)}</b><span class="badge">${o.status}</span>${o.svc==="khusus"?'<span class="badge pk">Khusus</span>':""}${o.jemput?'<span class="badge">Jemput</span>':""}${o.lunas?'<span class="badge ok">Lunas</span>':""}${o.ke?`<span class="badge${o.ke>1?" pk":""}">${o.ke>1?"Langganan, ke-"+o.ke:"Pelanggan baru"}</span>`:""}</div>
 <h3>${esc(o.nama)}<small>${esc(o.wa)}</small></h3>
 <p class="m">${has?o.kg+" kg, "+rp(total(o)):"Berat belum ditimbang"+(o.est?" (estimasi "+o.est+" kg)":"")}${o.jemput?"<br>Jemput: "+esc(o.alamat):""}${o.cat?"<br>Catatan: "+esc(o.cat):""}</p>
 <div class="acts">
@@ -145,12 +146,17 @@ function viewAdmin(){
   let L=tab==="pick"?O.filter(o=>o.jemput&&["Baru","Dijemput"].includes(o.status)):filt==="aktif"?O.filter(o=>!done(o)):filt==="siap"?O.filter(o=>o.status==="Selesai"):filt==="riwayat"?O.filter(done):O;
   const chips=tab==="list"?`<div class="chips">${[["aktif","Aktif"],["siap","Siap diambil"],["riwayat","Riwayat"],["semua","Semua"]].map(c=>`<button data-a="f" data-id="${c[0]}" ${filt===c[0]?'aria-current="true"':""}>${c[1]}</button>`).join("")}</div>`:`<p class="note" style="margin:0 0 12px">Daftar pesanan yang perlu dijemput.</p>`;
   body=`<div class="stats"><div class="stat"><b>${cnt("Baru")}</b><span>Pesanan baru</span></div><div class="stat"><b>${O.filter(o=>o.jemput&&["Baru","Dijemput"].includes(o.status)).length}</b><span>Perlu dijemput</span></div><div class="stat"><b>${cnt("Diproses")}</b><span>Sedang diproses</span></div><div class="stat"><b>${cnt("Selesai")}</b><span>Siap diambil/diantar</span></div></div>${chips}`+(L.length?`<div class="grid">${L.map(card).join("")}</div>`:`<div class="empty">Belum ada pesanan di sini.<br>Pesanan dari halaman pemesanan akan muncul otomatis.</div>`);
+ }else if(tab==="cust"){
+  const C=[...S.cust].sort((x,y)=>(y.last||0)-(x.last||0));
+  body=`<input type="text" id="q" placeholder="Cari nama atau nomor" style="margin:0 0 12px">`+(C.length?`<div class="grid">${C.map(c=>`<article class="card" data-s="${esc((c.nama+" "+c.wa).toLowerCase())}"><div class="r"><b>${esc(c.nama)}</b><span class="badge${c.count>1?" pk":""}">${c.count}x laundry</span></div><p class="m">${esc(c.wa)}${c.alamat?"<br>"+esc(c.alamat):""}<br>Terakhir: ${c.last?tglS(c.last):"-"}</p><div class="acts"><button class="sm" data-a="again" data-id="${num(c.wa)}">Pesan lagi</button><a class="btn sm wa" target="_blank" rel="noopener" href="${wl(num(c.wa),"Halo kak "+c.nama+",")}">Chat WA</a></div></article>`).join("")}</div>`:`<div class="empty">Belum ada pelanggan tercatat.<br>Pelanggan tersimpan otomatis saat pesanan pertama dibuat.</div>`);
  }else if(tab==="form"){
-  const o=S.orders.find(x=>x.id===editId)||{svc:"reguler",jemput:false};
+  const o=S.orders.find(x=>x.id===editId)||pre||{svc:"reguler",jemput:false};pre=null;
   body=`<div class="panel"><h2>${editId?"Ubah "+editId:"Pesanan baru"}</h2>
   ${editId?"":`<label class="f">Tempel pesan WhatsApp dari pelanggan<textarea id="paste" placeholder="Tempel pesan dari halaman pemesanan di sini"></textarea></label><button class="alt sm" data-a="parse" type="button" style="margin-bottom:14px">Isi otomatis dari pesan</button>`}
+  ${editId?"":`<label class="f">Cari pelanggan lama<input type="text" id="cq" list="cl" autocomplete="off" placeholder="Ketik nama atau nomor"><datalist id="cl">${S.cust.map(c=>`<option value="${esc(lbl(c))}" label="${c.count}x laundry"></option>`).join("")}</datalist></label>`}
   <label class="f">Nama<input type="text" id="n" value="${esc(o.nama)}"></label>
   <label class="f">Nomor WhatsApp<input type="tel" id="w" value="${esc(o.wa)}" placeholder="08xxxxxxxxxx"></label>
+  <p class="note" id="wh" style="margin:-6px 0 12px"></p>
   <div class="row2"><label class="f">Layanan<select id="s"><option value="reguler" ${o.svc==="reguler"?"selected":""}>Reguler</option><option value="khusus" ${o.svc==="khusus"?"selected":""}>Penanganan Khusus</option></select></label>
   <label class="f">Berat (kg)<input type="number" id="k" step="0.1" min="0" inputmode="decimal" value="${o.kg||""}"></label></div>
   <label class="chk"><input type="checkbox" id="j" ${o.jemput?"checked":""}>Perlu dijemput</label>
@@ -166,7 +172,7 @@ function viewAdmin(){
   <button data-a="saves" type="button">Simpan pengaturan</button>
   <p class="note">Perubahan harga berlaku untuk pesanan baru dan juga tampil di halaman pemesanan pelanggan.</p></div>`;
  }
- const T=[["list","Pesanan"],["pick","Jemputan"],["form","Pesanan baru"],["set","Pengaturan"]];
+ const T=[["list","Pesanan"],["pick","Jemputan"],["cust","Pelanggan"],["form","Pesanan baru"],["set","Pengaturan"]];
  app.innerHTML=`<header class="top"><div class="brand">Laundry <span class="pk">Halal</span></div><p>Admin <a href="/">Lihat halaman pesanan</a> <button class="alt sm" data-a="bell" type="button">${labelSuara()}</button> <button class="alt sm" data-a="logout" type="button">Keluar</button></p></header>
  <main class="wrap adm">
  <nav class="tabs">${T.map(t=>`<button data-a="tab" data-id="${t[0]}" ${tab===t[0]?'aria-current="true"':""}>${t[1]}</button>`).join("")}</nav>${body}</main>`;
@@ -177,6 +183,15 @@ function parseWA(t){
  return m;
 }
 const val=id=>app.querySelector(id).value.trim();
+const lbl=c=>c.nama+" · "+c.wa;
+function cekWa(){const el=app.querySelector("#w"),h=app.querySelector("#wh");if(!el||!h)return;const k=num(el.value),c=k.length>=10&&S.cust.find(x=>num(x.wa)===k);h.textContent=c?"Pelanggan lama: "+c.nama+", sudah "+c.count+"x laundry.":""}
+function isiCust(c){const set=(i,v)=>{const el=app.querySelector(i);if(el)el.value=v};set("#n",c.nama);set("#w",c.wa);set("#a",c.alamat||"");cekWa()}
+app.addEventListener("input",e=>{
+ const t=e.target;
+ if(t.id==="q"){const q=t.value.toLowerCase().trim();app.querySelectorAll("[data-s]").forEach(c=>c.hidden=!c.dataset.s.includes(q))}
+ else if(t.id==="cq"){const c=S.cust.find(x=>lbl(x)===t.value);if(c)isiCust(c)}
+ else if(t.id==="w")cekWa();
+});
 app.addEventListener("click",async e=>{
  const b=e.target.closest("[data-a]");if(!b||!document.getElementById("app").contains(b))return;
  const a=b.dataset.a,id=b.dataset.id,o=S.orders.find(x=>x.id===id);
@@ -197,6 +212,7 @@ app.addEventListener("click",async e=>{
  else if(a==="print"&&o){cetak(o)}
  else if(a==="edit"){editId=id;tab="form";viewAdmin()}
  else if(a==="del"){if(arm===id){S.orders=S.orders.filter(x=>x.id!==id);arm=null;await api("/api/orders?id="+id,"DELETE").catch(()=>toast("Gagal menghapus."))}else{arm=id;setTimeout(()=>{if(arm===id){arm=null;if(tab==="list"||tab==="pick")viewAdmin()}},3000)}viewAdmin()}
+ else if(a==="again"){const c=S.cust.find(x=>num(x.wa)===id);pre=c?{svc:"reguler",jemput:false,nama:c.nama,wa:c.wa,alamat:c.alamat||""}:null;editId=null;tab="form";viewAdmin()}
  else if(a==="cancel"){editId=null;tab="list";viewAdmin()}
  else if(a==="parse"){
   const m=parseWA(val("#paste"));if(!m.nama){toast("Format pesan tidak dikenali.");return}
@@ -204,7 +220,7 @@ app.addEventListener("click",async e=>{
   set("#n",m.nama);set("#w",m.whatsapp);set("#s",/khusus/i.test(m.layanan||"")?"khusus":"reguler");
   const kg=parseFloat((m["estimasi berat"]||"").replace(",","."));if(kg)set("#k",kg);
   const j=/jemput/i.test(m.pengambilan||"")&&!/antar sendiri/i.test(m.pengambilan||"");app.querySelector("#j").checked=j;
-  set("#a",m.alamat&&m.alamat!=="-"?m.alamat:"");set("#c",m.catatan&&m.catatan!=="-"?m.catatan:"");toast("Data terisi. Periksa lalu simpan.");
+  set("#a",m.alamat&&m.alamat!=="-"?m.alamat:"");set("#c",m.catatan&&m.catatan!=="-"?m.catatan:"");cekWa();toast("Data terisi. Periksa lalu simpan.");
  }
  else if(a==="saveo"){
   if(!val("#n")||num(val("#w")).length<10){toast("Nama dan nomor WhatsApp wajib diisi.");return}
