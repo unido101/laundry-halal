@@ -127,14 +127,14 @@ function card(o){
 <h3>${esc(o.nama)}<small>${esc(o.wa)}</small></h3>
 <p class="m">${has?o.kg+" kg, "+rp(total(o)):"Berat belum ditimbang"+(o.est?" (estimasi "+o.est+" kg)":"")}${o.jemput?"<br>Jemput: "+esc(o.alamat):""}${o.cat?"<br>Catatan: "+esc(o.cat):""}</p>
 <div class="acts">
-${n?`<button class="sm" data-a="next" data-id="${o.id}">Lanjut: ${n}</button>`:""}
+${n?`<button class="sm pri" data-a="next" data-id="${o.id}">Lanjut: ${n} →</button>`:""}
 ${o.jemput&&o.status==="Baru"?`<a class="btn sm wa" target="_blank" rel="noopener" href="${wl(to,mPick(o))}">WA jemput</a>`:""}
 ${has?`<a class="btn sm wa" target="_blank" rel="noopener" href="${wl(to,mInvoice(o))}">WA invoice</a>`:`<button class="sm alt" data-a="need">WA invoice</button>`}
 ${fin&&has?`<a class="btn sm wa" target="_blank" rel="noopener" href="${wl(to,mDone(o))}">WA selesai</a>`:""}
 <button class="sm alt" data-a="pay" data-id="${o.id}">${o.lunas?"Batal lunas":"Tandai lunas"}</button>
 <button class="sm alt" data-a="print" data-id="${o.id}">Cetak struk</button>
 <button class="sm alt" data-a="edit" data-id="${o.id}">Ubah</button>
-<button class="sm del" data-a="del" data-id="${o.id}">${arm===o.id?"Yakin hapus?":"Hapus"}</button></div></article>`;
+<button class="sm del${arm===o.id?" armed":""}" data-a="del" data-id="${o.id}">${arm===o.id?"Yakin hapus?":"Hapus"}</button></div></article>`;
 }
 
 function viewAdmin(){
