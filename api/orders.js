@@ -1,4 +1,5 @@
 const { cmd, admin, settings, touchCustomer, untouchCustomer } = require("../lib/redis");
+const { notify } = require("../lib/notify");
 const t = (s, n) => String(s == null ? "" : s).replace(/\s+/g, " ").trim().slice(0, n);
 
 module.exports = async (req, res) => {
@@ -18,6 +19,7 @@ module.exports = async (req, res) => {
       if (isAdmin) o.kg = kg; else o.est = kg; // pelanggan hanya memberi estimasi
       o.ke = await touchCustomer(o); // laundry ke berapa untuk pelanggan ini
       await cmd("HSET", "lh:orders", id, JSON.stringify(o));
+      if (!isAdmin) await notify(o, req.headers.host); // kabari admin lewat Telegram/email
       return res.status(201).json({ id });
     }
 

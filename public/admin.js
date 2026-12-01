@@ -92,7 +92,7 @@ function mDone(o){
 function mPick(o){return hi(o)+"Pesanan *"+o.id+"* sudah kami terima. Kami akan menjemput cucian di:\n"+o.alamat+"\n\nMohon siapkan cucian"+(o.svc==="khusus"?" dan pisahkan pakaian bernajis di kantong khusus":"")+". Terima kasih."+sign}
 
 /* ----- Cetak struk thermal ----- */
-const KERTAS_MM=58; // ganti 80 jika printer memakai kertas 80mm
+const KERTAS_MM=58,AREA_MM=48; // thermal 58mm: lebar kertas 58mm, area cetak efektif ±48mm
 
 function strukHTML(o){
  const st=o.lunas?"LUNAS":"BELUM LUNAS";
@@ -115,7 +115,7 @@ function cetak(o){
  if(!el){el=document.createElement("div");el.id="struk";document.body.appendChild(el)}
  let st=document.getElementById("pgs");
  if(!st){st=document.createElement("style");st.id="pgs";document.head.appendChild(st)}
- st.textContent=`@page{size:${KERTAS_MM}mm auto;margin:0}#struk{--sw:${KERTAS_MM-10}mm}`;
+ st.textContent=`@page{size:${KERTAS_MM}mm auto;margin:0}@media print{html,body{width:${KERTAS_MM}mm}#struk{--sw:${AREA_MM}mm}}`;
  el.innerHTML=strukHTML(o);
  window.print();
 }
@@ -169,7 +169,7 @@ function viewAdmin(){
   <div class="row2"><label class="f">Harga reguler (per kg)<input type="number" id="p1" value="${s.reg}"></label><label class="f">Harga khusus (per kg)<input type="number" id="p2" value="${s.khu}"></label></div>
   <label class="f">Biaya jemput (Rp, 0 jika gratis)<input type="number" id="p3" value="${s.jem}"></label>
   <label class="f">Info pembayaran di invoice<textarea id="p4">${esc(s.bayar)}</textarea></label>
-  <button data-a="saves" type="button">Simpan pengaturan</button>
+  <div class="acts"><button data-a="saves" type="button">Simpan pengaturan</button><button class="alt" data-a="tesprint" type="button">Cetak tes struk</button><button class="alt" data-a="tesnotif" type="button">Tes notifikasi</button></div>
   <p class="note">Perubahan harga berlaku untuk pesanan baru dan juga tampil di halaman pemesanan pelanggan.</p></div>`;
  }
  const T=[["list","Pesanan"],["pick","Jemputan"],["cust","Pelanggan"],["form","Pesanan baru"],["set","Pengaturan"]];
@@ -210,6 +210,8 @@ app.addEventListener("click",async e=>{
  else if(a==="next"&&o){o.status=nextSt(o);await put(o);viewAdmin()}
  else if(a==="pay"&&o){o.lunas=!o.lunas;await put(o);viewAdmin()}
  else if(a==="print"&&o){cetak(o)}
+ else if(a==="tesprint"){cetak({id:"LH-TES",ts:Date.now(),nama:"Tes Printer",wa:"08123456789",svc:"reguler",kg:3,harga:S.set.reg,jemput:false,lunas:false})}
+ else if(a==="tesnotif"){try{const r=await api("/api/notify-test","POST");toast(r.hasil.length?"Tes notifikasi: "+r.hasil.map(x=>x.kanal+(x.ok?" terkirim":" gagal ("+x.status+")")).join(", "):"Belum ada kanal notifikasi yang diatur di Vercel.")}catch(e){toast("Gagal mengirim tes notifikasi.")}}
  else if(a==="edit"){editId=id;tab="form";viewAdmin()}
  else if(a==="del"){if(arm===id){S.orders=S.orders.filter(x=>x.id!==id);arm=null;await api("/api/orders?id="+id,"DELETE").catch(()=>toast("Gagal menghapus."))}else{arm=id;setTimeout(()=>{if(arm===id){arm=null;if(tab==="list"||tab==="pick")viewAdmin()}},3000)}viewAdmin()}
  else if(a==="again"){const c=S.cust.find(x=>num(x.wa)===id);pre=c?{svc:"reguler",jemput:false,nama:c.nama,wa:c.wa,alamat:c.alamat||""}:null;editId=null;tab="form";viewAdmin()}
